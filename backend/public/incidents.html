@@ -1,0 +1,239 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlytBase Incident Response</title>
+<style>
+body{font-family:Arial,sans-serif;background:#101827;color:#eaf0f8;margin:0;padding:24px}
+main{max-width:850px;margin:auto}
+h1{color:#72c7ff}
+section{background:#1d293b;padding:20px;border-radius:12px;margin:18px 0}
+.device-card{background:#101827;padding:14px;border-radius:8px;margin:10px 0;border:1px solid #46566d}
+.device-card h3{margin-top:0;color:#72c7ff}
+.freshness{font-weight:bold;color:#8ee6a2}
+input,button,textarea{padding:12px;margin:6px 0;border-radius:7px;border:1px solid #46566d;font:inherit}
+input,textarea{background:#101827;color:white;width:min(95%,500px)}
+button{background:#1684d8;color:white;border:0;cursor:pointer;font-weight:bold}
+button:hover{background:#0869b2}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#status{color:#8ee6a2}
+</style>
+</head>
+<body>
+<main>
+<h1>🚁 Incident Response Cockpit</h1>
+<p>Coordinate responders, share observations and maintain a live incident timeline.</p>
+<p id="status">Connecting...</p>
+
+<section>
+<h2>Create Incident</h2>
+<input id="owner" placeholder="Your name">
+<input id="title" placeholder="Incident title">
+<input id="location" placeholder="Incident location">
+<button onclick="createIncident()">Create Incident</button>
+</section>
+
+<section>
+<h2>Join Incident</h2>
+<input id="incidentId" placeholder="Incident ID">
+<input id="token" placeholder="Invite token">
+<input id="responder" placeholder="Responder name">
+<button onclick="joinIncident()">Join</button>
+<button onclick="loadIncident()">Refresh Incident</button>
+</section>
+
+<section>
+<h2>Incident Actions</h2>
+<input id="actor" placeholder="Your name">
+<input id="eventType" placeholder="Event type (annotation, update)">
+<textarea id="eventData" placeholder="Observation / update" rows="3"></textarea><br>
+<button onclick="addEvent()">Add Timeline Event</button>
+<button onclick="endIncident()">End Incident</button>
+</section>
+
+<section>
+<h2>Live Simulator Telemetry</h2>
+<p>Device status and latest retained telemetry, refreshed every 5 seconds.</p>
+<button onclick="refreshTelemetry()">Refresh Telemetry</button>
+<div id="telemetry">Waiting for simulator telemetry…</div>
+</section>
+
+<section>
+<h2>Incident Details</h2>
+<pre id="details">No incident selected.</pre>
+</section>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+let currentId='', currentToken='';
+const socket=io();
+
+function status(s){
+ document.getElementById('status').textContent=s;
+}
+
+function api(url,method='GET',body){
+ return fetch(url,{
+  method,
+  headers:{'Content-Type':'application/json'},
+  body:body?JSON.stringify(body):undefined
+ }).then(async r=>{
+  const data=await r.json();
+  if(!r.ok)throw Error(data.error||'Request failed');
+  return data;
+ });
+}
+
+function show(data){
+ document.getElementById('details').textContent=JSON.stringify(data,null,2);
+}
+
+function subscribeIncident(){
+ if(!currentId||!currentToken||!socket.connected)return;
+ socket.emit('incident:subscribe',{
+  id:currentId,
+  token:currentToken
+ });
+}
+
+socket.on('connect',()=>{
+ status('Connected. Waiting for incident...');
+ subscribeIncident();
+});
+
+socket.on('disconnect',()=>{
+ status('Realtime connection disconnected. Reconnecting...');
+});
+
+socket.on('incident:update',data=>{
+ if(data&&data.incident&&data.incident.id===currentId){
+  show(data);
+  status('Live incident update received');
+ }
+});
+
+socket.on('incident:error',data=>{
+ status(data?.error||'Incident subscription failed');
+});
+
+async function createIncident(){
+ try{
+  const d=await api('/api/incidents','POST',{
+   name:document.getElementById('owner').value,
+   title:document.getElementById('title').value,
+   location:document.getElementById('location').value
+  });
+  currentId=d.incident.id;
+  currentToken=d.inviteToken;
+  document.getElementById('incidentId').value=currentId;
+  document.getElementById('token').value=currentToken;
+  document.getElementById('actor').value=document.getElementById('owner').value;
+  show(d);
+  subscribeIncident();
+  status('Incident created');
+ }catch(e){status(e.message)}
+}
+
+async function joinIncident(){
+ try{
+  currentId=document.getElementById('incidentId').value;
+  currentToken=document.getElementById('token').value;
+  const d=await api(`/api/incidents/${currentId}/join`,'POST',{
+   name:document.getElementById('responder').value,
+   token:currentToken
+  });
+  document.getElementById('actor').value=document.getElementById('responder').value;
+  show(d);
+  subscribeIncident();
+  status('Joined incident');
+ }catch(e){status(e.message)}
+}
+
+async function loadIncident(){
+ try{
+  currentId=document.getElementById('incidentId').value;
+  currentToken=document.getElementById('token').value;
+  const d=await api(`/api/incidents/${currentId}?token=${encodeURIComponent(currentToken)}`);
+  show(d);
+  subscribeIncident();
+  status('Incident refreshed');
+ }catch(e){status(e.message)}
+}
+
+async function addEvent(){
+ try{
+  const data={note:document.getElementById('eventData').value};
+  const d=await api(`/api/incidents/${currentId}/events`,'POST',{
+   token:currentToken,
+   actor:document.getElementById('actor').value,
+   type:document.getElementById('eventType').value||'update',
+   data
+  });
+  show(d);
+  status('Timeline event added');
+ }catch(e){status(e.message)}
+}
+
+async function endIncident(){
+ try{
+  const d=await api(`/api/incidents/${currentId}/end`,'POST',{
+   token:currentToken,
+   actor:document.getElementById('actor').value
+  });
+  show(d);
+  status('Incident ended');
+ }catch(e){status(e.message)}
+}
+
+async function refreshTelemetry(){
+ const container=document.getElementById('telemetry');
+ try{
+  const data=await api('/api/incident-telemetry');
+  container.replaceChildren();
+  const devices=data.simulatorDevices||[];
+  if(!devices.length){
+   container.textContent='No simulator devices currently available.';
+   return;
+  }
+  devices.forEach(device=>{
+   const card=document.createElement('div');
+   card.className='device-card';
+   const heading=document.createElement('h3');
+   heading.textContent=(device.name||device.id)+' ('+device.type+')';
+   const state=document.createElement('p');
+   state.className='freshness';
+   state.textContent='Connection: '+device.freshness;
+   card.append(heading,state);
+   const telemetry=device.telemetry||{};
+   const battery=telemetry.battery?.payload;
+   if(battery){
+    const line=document.createElement('p');
+    line.textContent='Battery: '+(battery.percent??'Unknown')+'%';
+    card.append(line);
+   }
+   const position=telemetry.global_position?.payload;
+   if(position){
+    const p=position.position||position;
+    const line=document.createElement('p');
+    line.textContent='Position: '+(p.latitude??'—')+', '+(p.longitude??'—');
+    card.append(line);
+   }
+   const summary=document.createElement('p');
+   summary.textContent='Telemetry attributes: '+(Object.keys(telemetry).join(', ')||'None');
+   card.append(summary);
+   container.append(card);
+  });
+ }catch(e){
+  container.textContent='Telemetry unavailable: '+e.message;
+ }
+}
+
+refreshTelemetry();
+setInterval(refreshTelemetry,5000);
+</script>
+</body>
+</html>
+

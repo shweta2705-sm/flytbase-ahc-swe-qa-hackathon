@@ -1,3 +1,4 @@
+import { registerIncidentRoutes } from './incidents.js';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,6 +83,7 @@ export function createApp(opts: AppOptions) {
     });
   });
 
+  registerIncidentRoutes(app, retained, opts.orgId, hub.io);
   app.get('/api/devices', async (_req, res) => {
     try {
       const devices = await sim.devices();
@@ -93,6 +95,7 @@ export function createApp(opts: AppOptions) {
 
   app.use('/api/control', controlRouter(sim, video, faults));
 
+  app.get('/incidents', (_req, res) => res.sendFile(join(publicDir, 'incidents.html')));
   app.get('/dashboard', (_req, res) => res.sendFile(join(publicDir, 'dashboard.html')));
   app.use('/dashboard', express.static(publicDir));
   app.get('/', (_req, res) => res.redirect('/dashboard'));
