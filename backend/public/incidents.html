@@ -1,4 +1,4 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,7 +23,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 </head>
 <body>
 <main>
-<h1>🚁 Incident Response Cockpit</h1>
+<h1>ðŸš Incident Response Cockpit</h1>
 <p>Coordinate responders, share observations and maintain a live incident timeline.</p>
 <p id="status">Connecting...</p>
 
@@ -57,7 +57,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}
 <h2>Live Simulator Telemetry</h2>
 <p>Device status and latest retained telemetry, refreshed every 5 seconds.</p>
 <button onclick="refreshTelemetry()">Refresh Telemetry</button>
-<div id="telemetry">Waiting for simulator telemetry…</div>
+<div id="telemetry">Waiting for simulator telemetryâ€¦</div>
 </section>
 
 <section>
@@ -218,7 +218,7 @@ async function refreshTelemetry(){
    if(position){
     const p=position.position||position;
     const line=document.createElement('p');
-    line.textContent='Position: '+(p.latitude??'—')+', '+(p.longitude??'—');
+    line.textContent='Position: '+(p.latitude??'â€”')+', '+(p.longitude??'â€”');
     card.append(line);
    }
    const summary=document.createElement('p');
@@ -236,4 +236,5 @@ setInterval(refreshTelemetry,5000);
 </script>
 </body>
 </html>
+
 
